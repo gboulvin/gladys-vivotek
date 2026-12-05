@@ -1,41 +1,37 @@
 // -----------------------------------------------------------------------------
-// Scene actions (SDK v0.14+, Gladys 5.1+).
-//
-// A scene action is an OPERATION a scene author places in a scene, with
-// parameters and a result: "identify this device", "take a snapshot", "clean
-// these rooms". Each one is declared in the manifest `scene_actions` field
-// (key, label, `fields` in the config_schema grammar, scalar `outputs`) and
-// handled here, keyed by that same `key`; index.js registers every entry with
-// `gladys.onSceneAction(key, ...)`.
-//
-// Scene TRIGGERS are the other direction ("this happened"): they are fired by
-// the device that observes the event, see src/devices/motionSensor.js.
-//
-// The rules that matter:
-//   - `fields` arrive RESOLVED: scene variables substituted, defaults applied,
-//     validated by the core; a `"source": "devices"` field is the chosen
-//     device external_id;
-//   - resolve an object of the declared `outputs` (scalars only), readable by
-//     the following actions of the scene, or `undefined` for none. Keys not
-//     declared in the manifest are dropped by the core;
-//   - throwing fails THIS action only: the scene logs it and continues. A
-//     scene action is never a condition: return an output and let the scene
-//     author gate on it;
-//   - never fire a scene event as a consequence of a received action: a scene
-//     bound to that event would loop through the integration.
+// Scene actions, declared in the manifest `scene_actions` and registered by
+// index.js with `gladys.onSceneAction(key, ...)`. Handlers receive the
+// RESOLVED fields and return the declared scalar `outputs`. Throwing fails this
+// action only. The triggers (camera_online / camera_offline) are fired by the
+// camera device (src/devices/camera.js).
 // -----------------------------------------------------------------------------
 
 import { createLogger } from '@gladysassistant/integration-sdk';
-import { signalDevice } from './devices/index.js';
+import { getIdentity, writeMotionDetection } from './devices/camera.js';
+import { fetchSnapshot } from './vivotek.js';
 
 const logger = createLogger({ name: 'scenes' });
 
 export const SCENE_ACTIONS = {
-  // The ack is awaited under the action's `timeout_seconds` (15 s in the
-  // manifest), counted from the moment the scene reaches the action.
-  async identify_device(gladys, { fields, config }) {
-    logger.info(`Scene action identify_device <- ${fields.device}`);
-    const signalled = await signalDevice(gladys, fields.device, config);
-    return { signalled };
+  // Take a fresh snapshot, and publish it on the camera channel so the
+  // dashboard and the chat see it.
+  async take_snapshot(gladys, { config }) {
+    logger.info('Scene action take_snapshot');
+    const bytes = await fetchSnapshot(config);
+    const identity = getIdentity();
+    if (identity) {
+      await gladys.publishCameraImage(
+        gladys.externalIds('camera', identity.serial).device,
+        `image/jpg;base64,${bytes.toString('base64')}`,
+      );
+    }
+    return { captured: true, size_kb: Math.round(bytes.length / 1024) };
+  },
+
+  async set_motion_detection(gladys, { fields, config }) {
+    const enabled = fields.enabled === true || fields.enabled === 'true' || fields.enabled === 1;
+    logger.info(`Scene action set_motion_detection <- ${enabled}`);
+    await writeMotionDetection(gladys, config, enabled);
+    return { enabled };
   },
 };

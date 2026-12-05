@@ -1,152 +1,172 @@
 // -----------------------------------------------------------------------------
-// Dashboard widgets (SDK v0.14+, Gladys 5.1+).
-//
-// A widget puts the integration's own data on the Gladys dashboard without a
-// dedicated core widget. The manifest `widgets` field declares its identity
-// (key, label, icon, optional per-instance `settings`); at runtime the
-// integration returns a DECLARATIVE content — `text`, `value`, `gauge`,
-// `status`, `chart`, `card-list`, `image`, `button` — that the core renders
-// with its own theme, dark mode and translations. No HTML, no CSS.
-//
-// Each entry of WIDGETS is keyed by the widget `key` and exposes:
-//   - get(gladys, { settings, language, units, config }): the content,
-//     registered by index.js with `gladys.onWidgetGet(key, ...)`;
-//   - action(gladys, { actionKey, params, settings, config }) (optional): a
-//     tapped `button` carrying an `action`, registered with
-//     `gladys.onWidgetAction`.
-//
-// Check your contents in the tests with `validateWidgetContent` (exported by
-// the SDK, see test/widgets.test.js), or run with DEBUG=gladys-integration-sdk
-// to have the SDK log every violation of the vocabulary and the budget.
+// Dashboard widget `camera_status`: the latest snapshot, the camera state and
+// two shortcuts. Contents are declarative (no HTML): see the SDK README.
+// The snapshot bytes are served separately through `onWidgetGetImage`, under a
+// key derived from the image itself (the core caches an image by key for one
+// hour, so new bytes need a new key).
 // -----------------------------------------------------------------------------
 
-import {
-  createLogger,
-  DEVICE_FEATURE_CATEGORIES,
-  DEVICE_TRANSPORTS,
-  WIDGET_COLORS,
-} from '@gladysassistant/integration-sdk';
-import { identifyDevice } from './devices/index.js';
-import { weatherStation } from './devices/weatherStation.js';
-import { plug } from './devices/plug.js';
-import { light } from './devices/light.js';
+import { createHash } from 'node:crypto';
+import { createLogger, WIDGET_COLORS } from '@gladysassistant/integration-sdk';
+import { msg } from './i18n.js';
+import { getIdentity, readMotionDetection, writeMotionDetection } from './devices/camera.js';
+import * as vivotek from './vivotek.js';
 
 const logger = createLogger({ name: 'widgets' });
 
-// Widget key, as declared in the manifest `widgets` field.
-export const DEMO_STATUS_WIDGET = 'demo_status';
+export const CAMERA_STATUS_WIDGET = 'camera_status';
+const ACTIONS = { TOGGLE_MOTION: 'toggle_motion', REFRESH: 'refresh' };
 
-// Keys of the `button` actions the demo_status content declares.
-const DEMO_STATUS_ACTIONS = { IDENTIFY_LIGHT: 'identify_light' };
+// Recent snapshots by image key, for onWidgetGetImage (only the last few).
+const images = new Map();
+const MAX_IMAGES = 4;
 
-// How the plug transport reads in the status list.
-const TRANSPORT_STATUS = {
-  [DEVICE_TRANSPORTS.LOCAL]: { value: { en: 'Local', fr: 'Locale' }, color: WIDGET_COLORS.SUCCESS },
-  [DEVICE_TRANSPORTS.CLOUD]: { value: { en: 'Cloud', fr: 'Cloud' }, color: WIDGET_COLORS.INFO },
-  [DEVICE_TRANSPORTS.UNREACHABLE]: {
-    value: { en: 'Unreachable', fr: 'Injoignable' },
-    color: WIDGET_COLORS.DANGER,
-  },
-};
-
-// A live tile references a feature by its external_id: read it from the
-// discovery payload itself, so the widget and the device never disagree.
-function featureExternalId(gladys, config, blueprint, category) {
-  const device = blueprint.buildDevice(gladys, config);
-  return device.features.find((feature) => feature.category === category).external_id;
+function rememberImage(bytes) {
+  const key = `snap-${createHash('sha1').update(bytes).digest('hex').slice(0, 16)}`;
+  images.set(key, bytes.toString('base64'));
+  while (images.size > MAX_IMAGES) {
+    images.delete(images.keys().next().value);
+  }
+  return key;
 }
 
-function plugConnectionStatus(gladys, config) {
-  const { transport, degraded } = plug.transport(gladys, config);
-  const { value, color } = TRANSPORT_STATUS[transport];
-  if (degraded) {
-    return {
-      value: { en: `${value.en} (degraded mode)`, fr: `${value.fr} (mode dégradé)` },
-      color: WIDGET_COLORS.WARNING,
-    };
+/** Raw base64 of a widget image, for `gladys.onWidgetGetImage`. */
+export function getWidgetImage(imageKey) {
+  const image = images.get(imageKey);
+  if (!image) {
+    throw new Error(`Unknown widget image ${imageKey}`);
   }
-  return { value, color };
+  return image;
 }
 
 export const WIDGETS = {
-  [DEMO_STATUS_WIDGET]: {
-    // `settings` holds the per-instance values of the declared `settings`
-    // (none here); `language` and `units` are those of the user viewing the
-    // dashboard, for the values you format yourself. Multi-language objects
-    // (`{ en, fr }`) are picked by the core, like everywhere else.
+  [CAMERA_STATUS_WIDGET]: {
     async get(gladys, { config }) {
-      logger.debug(`onWidgetGet <- ${DEMO_STATUS_WIDGET}`);
-      return {
-        // Reload policy: the computed parts below only change with the
-        // config, and index.js nudges the widget on every (re)connection and
-        // config update (see refreshWidgets) — the TTL is just a safety net.
-        ttl_seconds: 300,
-        components: [
-          // Device-bound tiles: LIVE, they follow the published states over
-          // the core's real-time path. No TTL, no nudge involved.
+      logger.debug(`onWidgetGet <- ${CAMERA_STATUS_WIDGET}`);
+      const components = [];
+      let motion;
+      let reachable = true;
+      try {
+        const bytes = await vivotek.fetchSnapshot(config);
+        components.push({
+          type: 'image',
+          key: rememberImage(bytes),
+          alt: msg(
+            'Camera snapshot',
+            'Instantané de la caméra',
+            'Kamera-Schnappschuss',
+            'Instantánea de la cámara',
+          ),
+        });
+        motion = await readMotionDetection(config);
+      } catch (err) {
+        logger.warn(`Widget: camera unreachable: ${err.message}`);
+        reachable = false;
+      }
+      const model = getIdentity()?.model;
+      components.push({
+        type: 'status',
+        items: [
           {
-            type: 'value',
-            label: { en: 'Temperature', fr: 'Température' },
-            icon: 'thermometer',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              weatherStation,
-              DEVICE_FEATURE_CATEGORIES.TEMPERATURE_SENSOR,
+            label: msg('Connection', 'Connexion', 'Verbindung', 'Conexión'),
+            icon: 'wifi',
+            value: reachable
+              ? msg('Online', 'En ligne', 'Online', 'En línea')
+              : msg('Offline', 'Hors ligne', 'Offline', 'Sin conexión'),
+            color: reachable ? WIDGET_COLORS.SUCCESS : WIDGET_COLORS.DANGER,
+          },
+          {
+            label: msg(
+              'Motion detection',
+              'Détection de mouvement',
+              'Bewegungserkennung',
+              'Detección de movimiento',
             ),
+            icon: 'activity',
+            value:
+              motion === undefined
+                ? '-'
+                : motion
+                  ? msg('On', 'Activée', 'Ein', 'Activada')
+                  : msg('Off', 'Désactivée', 'Aus', 'Desactivada'),
+            color: motion ? WIDGET_COLORS.SUCCESS : WIDGET_COLORS.NEUTRAL,
           },
-          {
-            type: 'value',
-            label: { en: 'Office plug', fr: 'Prise du bureau' },
-            icon: 'zap',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              plug,
-              DEVICE_FEATURE_CATEGORIES.ENERGY_SENSOR,
-            ),
-          },
-          // Computed rows: what the integration knows that no device feature
-          // carries. Served from the core cache until the TTL or a nudge.
-          {
-            type: 'status',
-            items: [
-              {
-                label: { en: 'Plug connection', fr: 'Connexion de la prise' },
-                icon: 'wifi',
-                ...plugConnectionStatus(gladys, config),
-              },
-              {
-                label: { en: 'Observed location', fr: 'Position observée' },
-                icon: 'map-pin',
-                value: `${config.latitude.toFixed(2)}, ${config.longitude.toFixed(2)}`,
-                color: WIDGET_COLORS.NEUTRAL,
-              },
-            ],
-          },
-          // `params` are declared HERE and sent back as-is: the handler never
-          // receives user input (a dashboard can hang on a public wall).
-          {
-            type: 'button',
-            label: { en: 'Identify the light', fr: 'Identifier la lampe' },
-            icon: 'eye',
-            style: 'secondary',
-            action: {
-              key: DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT,
-              params: { device: light.deviceExternalId(gladys) },
-            },
-          },
+          ...(model
+            ? [
+                {
+                  label: msg('Model', 'Modèle', 'Modell', 'Modelo'),
+                  icon: 'camera',
+                  value: model,
+                  color: WIDGET_COLORS.NEUTRAL,
+                },
+              ]
+            : []),
         ],
-      };
+      });
+      if (reachable) {
+        components.push({
+          type: 'button',
+          label: motion
+            ? msg(
+                'Disable motion detection',
+                'Désactiver la détection',
+                'Erkennung ausschalten',
+                'Desactivar detección',
+              )
+            : msg(
+                'Enable motion detection',
+                'Activer la détection',
+                'Erkennung einschalten',
+                'Activar detección',
+              ),
+          icon: 'activity',
+          style: 'secondary',
+          // Params are declared here and sent back as-is: never user input.
+          action: { key: ACTIONS.TOGGLE_MOTION, params: { enable: !motion } },
+        });
+      }
+      components.push({
+        type: 'button',
+        label: msg(
+          'Refresh the image',
+          "Actualiser l'image",
+          'Bild aktualisieren',
+          'Actualizar la imagen',
+        ),
+        icon: 'refresh-cw',
+        style: 'secondary',
+        action: { key: ACTIONS.REFRESH, params: {} },
+      });
+      // The snapshot ages: reload every minute.
+      return { ttl_seconds: 60, components };
     },
 
-    // Resolve an optional toast (string or multi-language object, ≤ 200
-    // characters). After a successful action the core drops the cached
-    // content and every open dashboard refetches it: no nudge needed.
     async action(gladys, { actionKey, params, config }) {
-      logger.info(`onWidgetAction <- ${DEMO_STATUS_WIDGET}.${actionKey}`);
-      if (actionKey === DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT) {
-        return identifyDevice(gladys, params.device, config);
+      logger.info(`onWidgetAction <- ${CAMERA_STATUS_WIDGET}.${actionKey}`);
+      if (actionKey === ACTIONS.TOGGLE_MOTION) {
+        const enable = params.enable === true;
+        await writeMotionDetection(gladys, config, enable);
+        return enable
+          ? msg(
+              'Motion detection enabled.',
+              'Détection activée.',
+              'Erkennung eingeschaltet.',
+              'Detección activada.',
+            )
+          : msg(
+              'Motion detection disabled.',
+              'Détection désactivée.',
+              'Erkennung ausgeschaltet.',
+              'Detección desactivada.',
+            );
+      }
+      if (actionKey === ACTIONS.REFRESH) {
+        return msg(
+          'Image refreshed.',
+          'Image actualisée.',
+          'Bild aktualisiert.',
+          'Imagen actualizada.',
+        );
       }
       // Throwing acks the action as failed: the message reaches the user.
       throw new Error(`Unknown widget action: ${actionKey}`);
@@ -154,14 +174,7 @@ export const WIDGETS = {
   },
 };
 
-/**
- * Freshness nudge: ask the core to re-pull every widget NOW instead of
- * waiting for the content TTL. Call it when you KNOW a computed content
- * changed (here: the config, which drives the plug transport and the observed
- * location) — and after every (re)connection, since the nudges are
- * fire-and-forget: rate-limited core-side to 1 per 10 s per widget, dropped
- * silently while disconnected.
- */
+/** Nudge the core to re-pull every widget now (config changed, reconnection). */
 export function refreshWidgets(gladys) {
   for (const key of Object.keys(WIDGETS)) {
     gladys.requestWidgetRefresh(key);
