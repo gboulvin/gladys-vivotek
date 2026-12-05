@@ -3,177 +3,395 @@
   "type": "device",
   "name": "VIVOTEK",
   "description": {
-    "en": "VIVOTEK IP cameras: still images and video streams",
-    "fr": "Intégration VIVOTEK pour Gladys Assistant.",
-    "de": "VIVOTEK-Integration für Gladys Assistant.",
-    "es": "Integración de VIVOTEK para Gladys Assistant."
+    "en": "VIVOTEK IP cameras: still images and motion detection, on your local network",
+    "fr": "Caméras IP VIVOTEK : images fixes et détection de mouvement, en réseau local",
+    "de": "VIVOTEK-IP-Kameras: Standbilder und Bewegungserkennung im lokalen Netzwerk",
+    "es": "Cámaras IP VIVOTEK: imágenes fijas y detección de movimiento en la red local"
   },
   "version": "1.0.0",
   "docker_image": "ghcr.io/gboulvin/gladys-vivotek:1.0.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/gboulvin/gladys-vivotek/main/cover.png",
   "categories": ["security"],
-  "transports": ["local", "cloud"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "Getting started",
+        "fr": "Pour commencer",
+        "de": "Erste Schritte",
+        "es": "Primeros pasos"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Enter the address and credentials of your VIVOTEK camera, then save. The camera must be reachable on your local network.",
+        "fr": "Saisissez l'adresse et les identifiants de votre caméra VIVOTEK, puis enregistrez. La caméra doit être joignable sur votre réseau local.",
+        "de": "Geben Sie Adresse und Zugangsdaten Ihrer VIVOTEK-Kamera ein und speichern Sie. Die Kamera muss im lokalen Netzwerk erreichbar sein.",
+        "es": "Introduzca la dirección y las credenciales de su cámara VIVOTEK y guarde. La cámara debe ser accesible en su red local."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://www.home-assistant.io/integrations/vivotek/",
+          "label": {
+            "en": "Home Assistant documentation",
+            "fr": "Documentation Home Assistant",
+            "de": "Home-Assistant-Dokumentation",
+            "es": "Documentación de Home Assistant"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "host",
+      "type": "string",
+      "label": {
+        "en": "Camera address",
+        "fr": "Adresse de la caméra",
+        "de": "Kameraadresse",
+        "es": "Dirección de la cámara"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "IP address or host name of the camera.",
+        "fr": "Adresse IP ou nom d'hôte de la caméra.",
+        "de": "IP-Adresse oder Hostname der Kamera.",
+        "es": "Dirección IP o nombre de host de la cámara."
+      },
+      "placeholder": {
+        "en": "e.g. 192.168.1.50",
+        "fr": "ex. 192.168.1.50",
+        "de": "z. B. 192.168.1.50",
+        "es": "p. ej. 192.168.1.50"
+      },
+      "required": true
     },
     {
-      "key": "longitude",
+      "key": "port",
       "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "label": {
+        "en": "HTTP port",
+        "fr": "Port HTTP",
+        "de": "HTTP-Port",
+        "es": "Puerto HTTP"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
       "required": false,
-      "default": "celsius",
+      "default": 80,
+      "min": 1,
+      "max": 65535
+    },
+    {
+      "key": "username",
+      "type": "string",
+      "label": {
+        "en": "User",
+        "fr": "Utilisateur",
+        "de": "Benutzer",
+        "es": "Usuario"
+      },
+      "required": true,
+      "default": "root"
+    },
+    {
+      "key": "password",
+      "type": "secret",
+      "label": {
+        "en": "Password",
+        "fr": "Mot de passe",
+        "de": "Passwort",
+        "es": "Contraseña"
+      },
+      "required": true
+    },
+    {
+      "key": "authentication",
+      "type": "select",
+      "label": {
+        "en": "Authentication",
+        "fr": "Authentification",
+        "de": "Authentifizierung",
+        "es": "Autenticación"
+      },
+      "required": false,
+      "default": "digest",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "digest",
+          "label": {
+            "en": "Digest",
+            "fr": "Digest",
+            "de": "Digest",
+            "es": "Digest"
+          }
+        },
+        {
+          "value": "basic",
+          "label": {
+            "en": "Basic",
+            "fr": "Basic",
+            "de": "Basic",
+            "es": "Basic"
+          }
+        }
       ]
+    },
+    {
+      "key": "snapshot_resolution",
+      "type": "string",
+      "label": {
+        "en": "Snapshot resolution",
+        "fr": "Résolution des images",
+        "de": "Bildauflösung",
+        "es": "Resolución de imagen"
+      },
+      "description": {
+        "en": "Width x height. Gladys refuses images over 150 KB: lower it if snapshots fail.",
+        "fr": "Largeur x hauteur. Gladys refuse les images de plus de 150 Ko : réduisez-la si les images échouent.",
+        "de": "Breite x Höhe. Gladys lehnt Bilder über 150 KB ab: verkleinern, falls Bilder fehlschlagen.",
+        "es": "Ancho x alto. Gladys rechaza imágenes de más de 150 KB: reduzca si las imágenes fallan."
+      },
+      "placeholder": {
+        "en": "e.g. 640x480",
+        "fr": "ex. 640x480",
+        "de": "z. B. 640x480",
+        "es": "p. ej. 640x480"
+      },
+      "required": false,
+      "default": "640x480"
     },
     {
       "key": "poll_frequency",
       "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "label": {
+        "en": "Refresh interval (s)",
+        "fr": "Intervalle de rafraîchissement (s)",
+        "de": "Aktualisierungsintervall (s)",
+        "es": "Intervalo de actualización (s)"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "How often the camera state is read, in seconds (one minute minimum).",
+        "fr": "Fréquence de lecture de l'état de la caméra, en secondes (une minute minimum).",
+        "de": "Wie oft der Kamerastatus gelesen wird, in Sekunden (mindestens eine Minute).",
+        "es": "Frecuencia de lectura del estado de la cámara, en segundos (mínimo un minuto)."
       },
       "required": false,
-      "default": 300,
+      "default": 60,
       "min": 60,
       "max": 3600
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
       "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "camera_offline",
+      "label": {
+        "en": "Camera offline",
+        "fr": "Caméra hors ligne",
+        "de": "Kamera offline",
+        "es": "Cámara sin conexión"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "The camera stopped answering.",
+        "fr": "La caméra ne répond plus.",
+        "de": "Die Kamera antwortet nicht mehr.",
+        "es": "La cámara dejó de responder."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
-          "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
-          ]
+          "label": {
+            "en": "Camera",
+            "fr": "Caméra",
+            "de": "Kamera",
+            "es": "Cámara"
+          }
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "device",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Camera",
+            "fr": "Caméra",
+            "de": "Kamera",
+            "es": "Cámara"
+          }
+        },
+        {
+          "key": "model",
+          "type": "string",
+          "label": {
+            "en": "Camera model",
+            "fr": "Modèle de la caméra",
+            "de": "Kameramodell",
+            "es": "Modelo de la cámara"
+          }
+        }
+      ]
+    },
+    {
+      "key": "camera_online",
+      "label": {
+        "en": "Camera back online",
+        "fr": "Caméra de nouveau en ligne",
+        "de": "Kamera wieder online",
+        "es": "Cámara de nuevo en línea"
+      },
+      "description": {
+        "en": "The camera answers again.",
+        "fr": "La caméra répond de nouveau.",
+        "de": "Die Kamera antwortet wieder.",
+        "es": "La cámara vuelve a responder."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Camera",
+            "fr": "Caméra",
+            "de": "Kamera",
+            "es": "Cámara"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "device",
+          "type": "string",
+          "label": {
+            "en": "Camera",
+            "fr": "Caméra",
+            "de": "Kamera",
+            "es": "Cámara"
+          }
+        },
+        {
+          "key": "model",
+          "type": "string",
+          "label": {
+            "en": "Camera model",
+            "fr": "Modèle de la caméra",
+            "de": "Kameramodell",
+            "es": "Modelo de la cámara"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "take_snapshot",
+      "label": {
+        "en": "Take a snapshot",
+        "fr": "Prendre un instantané",
+        "de": "Schnappschuss aufnehmen",
+        "es": "Tomar una instantánea"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Capture a fresh image from the camera.",
+        "fr": "Capture une nouvelle image de la caméra.",
+        "de": "Nimmt ein neues Bild der Kamera auf.",
+        "es": "Captura una imagen nueva de la cámara."
+      },
+      "timeout_seconds": 20,
+      "outputs": [
+        {
+          "key": "captured",
+          "type": "boolean",
+          "label": {
+            "en": "Image captured",
+            "fr": "Image capturée",
+            "de": "Bild aufgenommen",
+            "es": "Imagen capturada"
+          }
+        },
+        {
+          "key": "size_kb",
+          "type": "number",
+          "label": {
+            "en": "Image size (KB)",
+            "fr": "Taille de l'image (Ko)",
+            "de": "Bildgröße (KB)",
+            "es": "Tamaño de imagen (KB)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "set_motion_detection",
+      "label": {
+        "en": "Set motion detection",
+        "fr": "Régler la détection de mouvement",
+        "de": "Bewegungserkennung einstellen",
+        "es": "Ajustar detección de movimiento"
+      },
+      "description": {
+        "en": "Enable or disable the motion detection of the camera.",
+        "fr": "Active ou désactive la détection de mouvement de la caméra.",
+        "de": "Schaltet die Bewegungserkennung der Kamera ein oder aus.",
+        "es": "Activa o desactiva la detección de movimiento de la cámara."
+      },
+      "timeout_seconds": 20,
       "fields": [
         {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
+          "key": "enabled",
+          "type": "boolean",
+          "label": {
+            "en": "Enabled",
+            "fr": "Activée",
+            "de": "Aktiviert",
+            "es": "Activada"
+          },
+          "required": true,
+          "default": true
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
+          "key": "enabled",
           "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "Detection enabled",
+            "fr": "Détection activée",
+            "de": "Erkennung aktiviert",
+            "es": "Detección activada"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "camera_status",
+      "label": {
+        "en": "Camera",
+        "fr": "Caméra",
+        "de": "Kamera",
+        "es": "Cámara"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Latest snapshot, camera state and motion detection shortcut.",
+        "fr": "Dernier instantané, état de la caméra et raccourci de détection.",
+        "de": "Letzter Schnappschuss, Kamerastatus und Erkennungs-Shortcut.",
+        "es": "Última instantánea, estado de la cámara y acceso a la detección."
+      },
+      "icon": "camera",
+      "action_timeout_seconds": 20
     }
   ]
 }

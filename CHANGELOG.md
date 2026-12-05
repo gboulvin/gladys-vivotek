@@ -12,6 +12,16 @@ the notes of the version's GitHub Release.
 
 ### Added
 
-- First version of the VIVOTEK integration, created from the Gladys JavaScript template.
+- VIVOTEK IP camera over the local network: snapshots (published every minute, fresh on live view) and a motion detection switch, with digest or basic authentication.
+- Scene triggers `camera_offline` and `camera_online`, scene actions `take_snapshot` and `set_motion_detection`, and the `camera_status` dashboard widget.
+- A "Test the connection" button, and English, French, German and Spanish texts and documentation.
+
+### Changed
+
+- `@gladysassistant/integration-sdk` checked: already at the latest version (0.16.1).
+
+### Removed
+
+- The demonstration devices, weather provider and example scene entries of the template.
 
 [Unreleased]: https://github.com/gboulvin/gladys-vivotek/commits/main

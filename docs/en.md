@@ -1,6 +1,6 @@
 # VIVOTEK
 
-VIVOTEK IP cameras: still images and video streams
+VIVOTEK IP cameras: still images and motion detection, on your local network.
 
 ## Installation
 
@@ -10,11 +10,15 @@ VIVOTEK IP cameras: still images and video streams
 
 ## Configuration
 
-Open the **Configuration** tab of the integration and fill in the requested fields. Each field is explained on the screen. Save: the integration connects and shows its status.
+Open the **Configuration** tab and fill in the camera **address** (IP or host name), the **user** and **password** of the camera, and the **authentication** method (digest, or basic for older firmware). Save, then press **Test the connection**. The camera must be reachable from the Gladys machine; everything stays on your local network, nothing goes through a cloud. If snapshots fail, lower the **snapshot resolution** (Gladys refuses images over 150 KB).
 
 ## Usage
 
-The devices found by the integration show up in Gladys. You can add them to your dashboards and use them in your scenes.
+After saving, the camera is discovered through its serial number and shows up in the Discovery tab. It provides an **image** (a snapshot published every minute, and a fresh one when you open the live view) and a **motion detection** switch that turns the camera's own detection on or off. One camera is supported per integration. The continuous video stream is not carried by Gladys: open `rtsp://<address>:554/live.sdp` in a video player.
+
+## Scenes and dashboards
+
+**Triggers:** _Camera offline_ and _Camera back online_ (variables: camera, model). **Actions:** _Take a snapshot_ (outputs: captured, size in KB) and _Set motion detection_. **Widget:** _Camera_ shows the latest snapshot, the connection and detection state, with buttons to toggle detection and refresh the image.
 
 ## Help
 
