@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-05
+
 ### Added
 
 - VIVOTEK IP camera over the local network: snapshots (published every minute, fresh on live view) and a motion detection switch, with digest or basic authentication.
@@ -24,4 +26,5 @@ the notes of the version's GitHub Release.
 
 - The demonstration devices, weather provider and example scene entries of the template.
 
-[Unreleased]: https://github.com/gboulvin/gladys-vivotek/commits/main
+[Unreleased]: https://github.com/gboulvin/gladys-vivotek/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/gboulvin/gladys-vivotek/releases/tag/v1.1.0

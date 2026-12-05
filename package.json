@@ -1,6 +1,6 @@
 {
   "name": "gladys-vivotek",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "VIVOTEK IP cameras for Gladys Assistant: snapshots and motion detection on the local network.",
   "type": "module",
